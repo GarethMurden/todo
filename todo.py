@@ -6,6 +6,8 @@ from textual.containers import Container
 from textual.app import App, ComposeResult
 from textual.widgets import Footer, Header, Input, Label, ListItem, ListView
 
+from themes import *
+
 cal = parsedatetime.Calendar()
 
 dirname, scriptname = os.path.split(os.path.abspath(__file__))
@@ -50,11 +52,11 @@ class ToDo(App):
         }
 
         .complete {
-            color: #01543c;
+            color: $secondary;
         }
 
         .priority {
-            color: #D20000;
+            color: $accent;
         }
     '''
 
@@ -354,6 +356,13 @@ class ToDo(App):
 
     def on_mount(self):
         '''Happens after all widgets have been drawn on-screen'''
+        self.register_theme(arasaka_theme)
+        self.register_theme(night_city_theme)
+        self.register_theme(decker_theme)
+        self.register_theme(kusanagi_theme)
+        self.register_theme(pipboy_theme)
+        self.register_theme(lcars_theme)
+        self.theme = 'night_city'
         self.show_dates()
         self.show_tasks()
 
@@ -366,7 +375,7 @@ class ToDo(App):
         value = event.value
         if value != '':
             if self.active_input == 'new_task':
-                self.db.add_task(value)
+                self.db.add_task(value, self.highlighted_date)
             if self.active_input == 'edit_task':
                 self.db.edit_description(self.highlighted_task, value)
             if self.active_input == 'set_due':
