@@ -1,10 +1,13 @@
 from datetime import datetime
 import os
 import parsedatetime
+import requests
 import sqlite3
-from textual.containers import Container
-from textual.app import App, ComposeResult
-from textual.widgets import Footer, Header, Input, Label, ListItem, ListView
+from textual import on
+from textual.app import App, ComposeResult, Screen
+from textual.containers import Container, Horizontal, Vertical
+from textual.events import Key
+from textual.widgets import Footer, Header, Input, Label, ListItem, ListView, Button
 
 from themes import *
 
@@ -21,6 +24,7 @@ class ToDo(App):
         ('c', 'complete', 'complete'),
         ('p', 'priority', 'priority'),
         ('e', 'edit', 'edit'),
+        ('s', 'sku_lookup', 'sku lookup'),
         ('left', 'focus_left'),
         ('right', 'focus_right')
     ]
@@ -58,12 +62,62 @@ class ToDo(App):
         .priority {
             color: $accent;
         }
+
+        ConfirmationPopup {
+            layout: vertical;
+            content-align: center middle;
+            align: center middle;
+        }
+        
+        ConfirmationPopup Vertical {
+            width: auto;
+            height: auto;
+        }
+        
+        ConfirmationPopup Label {
+            text-align: center;
+            width: auto;
+            margin-bottom: 1;
+        }
+        
+        ConfirmationPopup Horizontal {
+            width: auto;
+            content-align: center middle;
+        }
+       
     '''
 
     active_panel = 'right'
     highlighted_task = None
     highlighted_date = datetime.now().strftime('%Y-%m-%d')
     active_input = None
+
+    class ConfirmationPopup(Screen):
+        def __init__(self, product_data):
+            super().__init__()
+            self.product_data = product_data
+
+        def compose(self):
+            with Vertical():
+                success = self.product_data['success']
+                data = self.product_data['data']
+                if success:
+                    yield Label(f"{data['name']}\n{data['sku']}\n{data['serial']} ({data['manufacturing_date']})")
+                else:
+                    yield Label(f'{data}')
+                yield Button('Close', id='close')
+
+        def on_mount(self):
+            self.query_one(Button).focus()
+
+        @on(Button.Pressed)
+        def on_button_pressed(self, event):
+            self.app.pop_screen()
+
+        def on_key(self, event: Key):
+            buttons = list(self.query(Button))
+            if event.key == 'left':
+                buttons[0].focus()
 
     # =========================
     #  Database interactions
@@ -314,6 +368,12 @@ class ToDo(App):
             self.query_one('#right').mount(input_widget)
             input_widget.focus()
 
+    def action_sku_lookup(self):
+        input_widget = Input(placeholder='Enter SKU to find product data')
+        self.active_input = 'sku_lookup'
+        self.query_one('#right').mount(input_widget)
+        input_widget.focus()
+
     # =========================
     #  Screen updates
     # ========================= 
@@ -385,6 +445,13 @@ class ToDo(App):
                         self.highlighted_task,
                         datetime(*time_struct[:6]).strftime('%Y-%m-%d')
                     )
+            if self.active_input == 'sku_lookup':
+                r = requests.get(f'https://serial.dyson.com/whatis/{value}')
+                if r.status_code == 200:
+                    self.app.push_screen(self.ConfirmationPopup(r.json()))
+                else:
+                    self.app.push_screen(self.ConfirmationPopup({'success':false, 'data':f'HTTP {r.status_code} error'}))
+                    
 
         event.input.remove()
         self.show_tasks()
